@@ -1,0 +1,43 @@
+.vc-hutr-box {
+    margin: 6px 0 4px;
+    padding: 10px 14px;
+    border-left: 4px solid var(--brand-500, #5865f2);
+    border-radius: 8px;
+    background: var(--background-secondary, rgb(0 0 0 / 15%));
+    color: var(--text-normal);
+    line-height: 1.45;
+    max-width: 900px;
+}
+
+.vc-hutr-text {
+    font-weight: 500;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.vc-hutr-label {
+    margin-top: 6px;
+    font-size: 15px;
+    color: var(--text-muted);
+}
+
+.vc-hutr-toggle {
+    display: inline-block;
+    min-width: 30px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+    line-height: 18px;
+}
+
+.vc-hutr-toggle-on {
+    background: var(--status-positive, #23a55a);
+    color: #fff;
+}
+
+.vc-hutr-toggle-off {
+    background: var(--background-modifier-accent, #4e5058);
+    color: var(--text-normal);
+}

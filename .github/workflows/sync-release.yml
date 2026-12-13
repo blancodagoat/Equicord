@@ -1,0 +1,83 @@
+name: Sync and release
+# Keeps this fork in sync with Equicord and publishes desktop.asar as the "latest" release.
+
+on:
+    schedule:
+        - cron: "17 3 * * *"
+    workflow_dispatch:
+
+permissions:
+    contents: write
+    actions: write
+
+concurrency:
+    group: sync-release
+
+env:
+    FORCE_COLOR: true
+
+jobs:
+    build:
+        runs-on: ubuntu-latest
+        steps:
+            # upstream's own workflows (release, npm publish, mirrors...) must never run in this fork
+            - name: Turn off upstream workflows
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  gh workflow list -R "$GITHUB_REPOSITORY" --all --json path,state \
+                    -q '.[] | select(.path != ".github/workflows/sync-release.yml" and .state == "active") | .path' |
+                  while read -r wf; do
+                    gh workflow disable "$(basename "$wf")" -R "$GITHUB_REPOSITORY"
+                  done
+
+            - name: Checkout repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            - name: Merge upstream Equicord
+              run: |
+                  git config user.name "github-actions[bot]"
+                  git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                  git remote add upstream https://github.com/Equicord/Equicord.git
+                  git fetch upstream main
+                  git merge --no-edit upstream/main
+
+            - name: Setup PNPM
+              uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+              with:
+                  runtime: node@v24
+                  require-lockfile: true
+
+            - name: Build
+              run: pnpm buildStandalone
+
+            - name: Check whether a new release is needed
+              id: check
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  head=$(git rev-parse HEAD)
+                  released=$(gh release view latest -R "$GITHUB_REPOSITORY" --json targetCommitish -q .targetCommitish 2>/dev/null || true)
+                  if [ "$head" = "$released" ]; then echo "release=false" >> "$GITHUB_OUTPUT"; else echo "release=true" >> "$GITHUB_OUTPUT"; fi
+
+            # SYNC_TOKEN (fine-grained PAT, this repo only, contents + workflows) is only needed
+            # when upstream changes its workflow files; GITHUB_TOKEN can't push those.
+            - name: Push merged main
+              if: steps.check.outputs.release == 'true'
+              env:
+                  TOKEN: ${{ secrets.SYNC_TOKEN || github.token }}
+              run: git -c core.hooksPath=/dev/null push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
+
+            - name: Publish release
+              if: steps.check.outputs.release == 'true'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  gh release delete latest -R "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+                  gh release create latest dist/desktop.asar -R "$GITHUB_REPOSITORY" \
+                    --target "$(git rev-parse HEAD)" --latest \
+                    --title "Equicord + HungarianTranslate" \
+                    --notes "Built from upstream $(git rev-parse --short upstream/main)."
